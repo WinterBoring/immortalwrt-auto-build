@@ -1,0 +1,15 @@
+#!/bin/sh
+# 兜底：如果 luci.main.mediaurlbase 指向的主题在固件里不存在（例如恢复了旧配置备份，
+# 指向已不在固件里的 argon / vantage / 7dollar），自动重置为 bootstrap，避免 LuCI 无样式或报错。
+cur=$(uci -q get luci.main.mediaurlbase)
+case "$cur" in
+	/luci-static/*)
+		t=${cur#/luci-static/}
+		if [ -n "$t" ] && [ "$t" != "bootstrap" ] && [ ! -d "/www/luci-static/$t" ]; then
+			uci -q set luci.main.mediaurlbase='/luci-static/bootstrap'
+			uci -q commit luci
+			logger -t theme-fallback "mediaurlbase $cur missing, reset to bootstrap"
+		fi
+		;;
+esac
+exit 0

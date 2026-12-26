@@ -1,0 +1,18 @@
+#!/bin/sh
+# 对齐 .2 的多时段订阅更新：/root/pw_sub.lua 软链接 + 13:00/21:00 计划任务
+# 背景：PassWall 的 app.sh 会删除匹配 "lua /usr/share/passwall/subscribe.lua start" 的 crontab 行并按当前订阅 ID 重建，
+#       所以自定义任务必须走 /root/pw_sub.lua 软链接才不会被清掉；订阅 ID 动态取自 uci。
+# 分体方案下固件首次启动时 passwall 尚未安装：exit 1 让 uci-defaults 保留脚本，装完 passwall 重启后自动重试完成。
+[ -f /usr/share/passwall/subscribe.lua ] || exit 1
+
+ln -sfn /usr/share/passwall/subscribe.lua /root/pw_sub.lua
+
+CRON=/etc/crontabs/root
+touch "$CRON"
+if ! grep -q 'pw_sub.lua' "$CRON"; then
+	cat >> "$CRON" <<'CRONEOF'
+0 13,21 * * * lua /root/pw_sub.lua start $(uci show passwall | grep '=subscribe_list' | cut -d. -f2 | cut -d= -f1 | tr '\n' ',' | sed 's/,$//') cron > /dev/null 2>&1 &
+CRONEOF
+fi
+/etc/init.d/cron restart 2>/dev/null
+exit 0

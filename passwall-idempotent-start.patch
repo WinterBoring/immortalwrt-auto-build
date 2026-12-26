@@ -1,0 +1,11 @@
+--- a/luci-app-passwall/luasrc/passwall/server_app.lua
++++ b/luci-app-passwall/luasrc/passwall/server_app.lua
+@@ -59,6 +59,8 @@
+ 	if enabled == nil or enabled == 0 then
+ 		return
+ 	end
++	-- 启动前先杀掉旧的 server 进程，避免重复 start 累积孤儿进程（幂等补丁 2026-12-25）
++	cmd(string.format("/bin/busybox top -bn1 | grep -v 'grep' | grep '%s/' | awk '{print $1}' | xargs kill -9 >/dev/null 2>&1", CONFIG_PATH))
+ 
+ 	-- 启动前清理所有旧防火墙规则
+ 	local fw_changed = remove_firewall_rules(true)

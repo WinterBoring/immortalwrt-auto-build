@@ -1,0 +1,107 @@
+#!/bin/sh
+# 旁路由默认配置：IP 192.168.50.200/24，LAN 接口 eth0
+# 网关与 DNS 指向主路由 192.168.50.1，关闭 DHCPv4 与 IPv6 服务，防火墙全通（关 SYN-flood/FullCone）
+# 主题：固件仅内置 bootstrap（不内置 argon），默认主题设为 bootstrap
+# HTTPS：uhttpd 额外监听 0.0.0.0:443，证书用 files/etc/ 内嵌的 mkcert 10 年证书
+#        （uhttpd.crt/uhttpd.key，SAN 覆盖 192.168.50.1-5/.9，2036-09-06 到期）
+# IPv6：不委派前缀、不分配前缀长度，关闭 RA / DHCPv6 / NDP 代理，
+#       并把 eth0 设备本身 ipv6=0（不生成 link-local、不接受 RA/ND），彻底关闭 IPv6
+# eth0 设备段：若已有 name='eth0' 的 device 段（如 96-mac-conflict-guard 建过）则复用，否则新建
+ETH0_DEV=$(uci show network | grep '=device' | cut -d. -f2 | cut -d= -f1 | while read s; do
+	[ "$(uci -q get network.$s.name)" = "eth0" ] && echo "$s"
+done | head -1)
+if [ -z "$ETH0_DEV" ]; then
+	ETH0_DEV=$(uci add network device)
+	uci set network.$ETH0_DEV.name='eth0'
+fi
+uci set network.$ETH0_DEV.ipv6='0'
+uci -q batch <<'UCI'
+set network.lan.proto='static'
+set network.lan.device='eth0'
+set network.lan.ipaddr='192.168.50.200'
+set network.lan.netmask='255.255.255.0'
+set network.lan.gateway='192.168.50.1'
+delete network.lan.dns
+add_list network.lan.dns='192.168.50.1'
+set dhcp.lan.ignore='1'
+set dhcp.lan.dhcpv4='disabled'
+set dhcp.lan.dynamicdhcp='0'
+set network.lan.delegate='0'
+delete network.lan.ip6assign
+set dhcp.lan.ra='disabled'
+set dhcp.lan.dhcpv6='disabled'
+set dhcp.lan.ndp='disabled'
+set firewall.@defaults[0].input='ACCEPT'
+set firewall.@defaults[0].output='ACCEPT'
+set firewall.@defaults[0].forward='ACCEPT'
+set firewall.@defaults[0].synflood_protect='0'
+set firewall.@defaults[0].fullcone='0'
+set firewall.@defaults[0].fullcone6='0'
+set system.@system[0].timezone='CST-8'
+set system.@system[0].zonename='Asia/Shanghai'
+delete system.ntp.server
+add_list system.ntp.server='ntp.aliyun.com'
+add_list system.ntp.server='ntp1.aliyun.com'
+add_list system.ntp.server='ntp.tencent.com'
+add_list system.ntp.server='ntp1.tencent.com'
+set luci.main.mediaurlbase='/luci-static/bootstrap'
+commit network
+commit dhcp
+commit firewall
+commit system
+commit luci
+UCI
+# HTTPS 监听 443（证书/密钥已内嵌在 files/etc/uhttpd.crt|.key，uhttpd 默认路径即指向它们）
+if ! uci -q get uhttpd.main.listen_https 2>/dev/null | grep -q '0.0.0.0:443'; then
+	uci add_list uhttpd.main.listen_https='0.0.0.0:443'
+	uci commit uhttpd
+fi
+# 防火墙默认项兜底（非 batch 逐条 uci set + commit 确保落盘）
+# 旁路由无 WAN 口：关闭 SYN-flood/FullCone，关闭路由/NAT 软硬件流量卸载（避免绕过 PassWall 分流）
+uci set firewall.@defaults[0].input='ACCEPT'
+uci set firewall.@defaults[0].output='ACCEPT'
+uci set firewall.@defaults[0].forward='ACCEPT'
+uci set firewall.@defaults[0].syn_flood='0'
+uci set firewall.@defaults[0].synflood_protect='0'
+uci set firewall.@defaults[0].fullcone='0'
+uci set firewall.@defaults[0].fullcone6='0'
+uci set firewall.@defaults[0].flow_offloading='0'
+uci set firewall.@defaults[0].flow_offloading_hw='0'
+# 删除 wan/wan6 关联的 forwarding、src=wan/wan6 的 rule 及 wan zone（等同 LuCI 删除 WAN 区域）
+# 注意：ROM 的 zone 是匿名段（uci delete firewall.wan 无效），且循环删匿名索引会前移错位；
+# 故每轮重新枚举、只删第一个匹配项，直到删净为止。
+while true; do
+	found=""
+	for sec in $(uci show firewall | grep '=forwarding' | cut -d. -f2 | cut -d= -f1); do
+		s=$(uci -q get firewall.$sec.src); d=$(uci -q get firewall.$sec.dest)
+		if [ "$s" = "wan" ] || [ "$s" = "wan6" ] || [ "$d" = "wan" ] || [ "$d" = "wan6" ]; then
+			found="$sec"; break
+		fi
+	done
+	[ -z "$found" ] && break
+	uci delete firewall.$found
+done
+while true; do
+	found=""
+	for sec in $(uci show firewall | grep '=rule' | cut -d. -f2 | cut -d= -f1); do
+		s=$(uci -q get firewall.$sec.src)
+		if [ "$s" = "wan" ] || [ "$s" = "wan6" ]; then
+			found="$sec"; break
+		fi
+	done
+	[ -z "$found" ] && break
+	uci delete firewall.$found
+done
+while true; do
+	found=""
+	for sec in $(uci show firewall | grep '=zone' | cut -d. -f2 | cut -d= -f1); do
+		n=$(uci -q get firewall.$sec.name)
+		if [ "$n" = "wan" ] || [ "$n" = "wan6" ]; then
+			found="$sec"; break
+		fi
+	done
+	[ -z "$found" ] && break
+	uci delete firewall.$found
+done
+uci commit firewall
+exit 0

@@ -1,0 +1,19 @@
+#!/bin/sh
+# 192.168.50.2 在 OpenWrt 里手工绑定了 00:0c:29:0d:bd:85，
+# 而该地址恰好是本机 ESXi vNIC 的真实 MAC，同网段会造成 ARP/MAC 表冲突。
+# 仅在检测到这一确切冲突时改用一个唯一 MAC，不影响其他部署环境。
+CONFLICT="00:0c:29:0d:bd:85"
+CUR=$(cat /sys/class/net/eth0/address 2>/dev/null)
+if [ "$CUR" = "$CONFLICT" ]; then
+	S=$(uci show network | grep '=device' | cut -d. -f2 | cut -d= -f1 | while read s; do
+		[ "$(uci -q get network.$s.name)" = "eth0" ] && echo "$s"
+	done | head -1)
+	if [ -z "$S" ]; then
+		S=$(uci add network device)
+		uci set network.$S.name='eth0'
+	fi
+	uci set network.$S.macaddr='00:0c:29:7e:20:1c'
+	uci commit network
+	/etc/init.d/network reload
+fi
+exit 0

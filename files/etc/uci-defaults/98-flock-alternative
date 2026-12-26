@@ -1,0 +1,7 @@
+#!/bin/sh
+# 确保 flock 指向 util-linux 完整版：BusyBox 的 flock 不支持 -w 参数，
+# 会导致 Argon 主题设置里的“检查更新”直接失败（flock: unrecognized option: w）。
+if [ -x /usr/bin/util-linux-flock ]; then
+	ln -sf /usr/bin/util-linux-flock /usr/bin/flock
+fi
+exit 0

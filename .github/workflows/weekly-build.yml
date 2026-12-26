@@ -1,0 +1,138 @@
+name: Weekly ImmortalWrt Build
+
+on:
+  schedule:
+    - cron: '17 20 * * 0'   # 北京时间周一 04:17（长期每周）
+    - cron: '17 22 * * 6'   # 北京时间周日 06:17（明早自动跑一次，成功后移除此条）
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: weekly-immortalwrt-build
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    env:
+      TZ: Asia/Shanghai
+    steps:
+      - name: Checkout builder repo
+        uses: actions/checkout@v4
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /opt/hostedtoolcache /usr/share/dotnet /usr/local/lib/android \
+                      /opt/ghc /opt/ceph-container /usr/local/share/boost \
+                      /usr/share/swift /opt/google/chrome 2>/dev/null || true
+          df -h
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq build-essential clang flex bison gawk \
+            make ninja-build file python3 python3-setuptools python3-pip \
+            wget unzip curl qemu-utils rsync libncurses-dev libssl-dev \
+            zlib1g-dev libelf-dev bc patch
+          curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --profile minimal
+          source "$HOME/.cargo/env"
+          rustup target add x86_64-unknown-linux-musl
+
+      - name: Restore build caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            build/dl
+            build/tmp/go-build
+            ~/.cargo/registry
+            ~/.cargo/git
+            sd-src
+          key: iwrt-cache-${{ runner.os }}-${{ hashFiles('.config','feeds.conf') }}-${{ github.run_id }}
+          restore-keys: |
+            iwrt-cache-${{ runner.os }}-${{ hashFiles('.config','feeds.conf') }}-
+            iwrt-cache-${{ runner.os }}-
+
+      - name: Clone ImmortalWrt v25.12.2 and feeds
+        run: |
+          git clone --depth 1 --branch v25.12.2 https://github.com/immortalwrt/immortalwrt.git build
+          cp feeds.conf build/feeds.conf
+          cd build
+          ./scripts/feeds update -a
+          ./scripts/feeds install -a
+
+      - name: Prepare files, config and PassWall patch
+        env:
+          UHTTPD_CRT: ${{ secrets.UHTTPD_CRT }}
+          UHTTPD_KEY: ${{ secrets.UHTTPD_KEY }}
+        run: |
+          cd build
+          cp -a "$GITHUB_WORKSPACE/files/." files/
+          mkdir -p files/etc
+          printf '%s\n' "$UHTTPD_CRT" > files/etc/uhttpd.crt
+          printf '%s\n' "$UHTTPD_KEY" > files/etc/uhttpd.key
+          chmod 644 files/etc/uhttpd.crt
+          chmod 600 files/etc/uhttpd.key
+          cp "$GITHUB_WORKSPACE/.config" .config
+          make defconfig
+          # PassWall HomeProxy start() 幂等补丁 + 按日期递增版本号
+          cd feeds/passwall
+          patch -p1 < "$GITHUB_WORKSPACE/passwall-idempotent-start.patch"
+          PW_VER="26.12.13.$(date +%Y%m%d)"
+          sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=$PW_VER/" luci-app-passwall/Makefile
+          grep -E '^PKG_VERSION' luci-app-passwall/Makefile
+          md5sum luci-app-passwall/luasrc/passwall/server_app.lua
+          echo "PW_VER=$PW_VER" >> "$GITHUB_ENV"
+          cd ../..
+
+      - name: Download packages
+        run: |
+          cd build
+          make download -j8 || make download -j1 V=s
+
+      - name: Build firmware
+        run: |
+          cd build
+          make -j4 || make -j1 V=s
+          ls -lh bin/targets/x86/64/*combined-efi.img.gz
+
+      - name: Build PassWall apk
+        run: |
+          cd build
+          make package/feeds/passwall/luci-app-passwall/compile -j4 || make package/feeds/passwall/luci-app-passwall/compile -j1 V=s
+          ls -lh bin/packages/x86_64/passwall/*${{ env.PW_VER }}*.apk
+
+      - name: Build SmartDNS all-in-one apk
+        run: |
+          bash "$GITHUB_WORKSPACE/scripts/build_smartdns.sh" "$GITHUB_WORKSPACE/build" "$GITHUB_WORKSPACE/sd-out"
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p out
+          BASE=https://anothadev.github.io/luci-theme-vantage/25.12
+          for f in luci-theme-vantage-1.4.1-r1.apk luci-app-vantage-1.4.1-r1.apk luci-i18n-vantage-zh-cn-1.4.1-r1.apk luci-i18n-vantage-theme-zh-cn-1.4.1-r1.apk; do
+            curl -fsSL "$BASE/$f" -o "out/$f"
+          done
+          cp build/bin/targets/x86/64/immortalwrt-x86-64-generic-squashfs-combined-efi.img.gz out/
+          cp build/bin/targets/x86/64/immortalwrt-x86-64-generic.manifest out/
+          cp build/bin/targets/x86/64/immortalwrt-x86-64-generic.config out/
+          cp build/bin/targets/x86/64/version.buildinfo out/ || true
+          cp build/bin/packages/x86_64/passwall/*${{ env.PW_VER }}*.apk out/
+          cp sd-out/*.apk out/
+          (cd out && sha256sum * > sha256sums.txt)
+          ls -lh out/
+          cat out/sha256sums.txt
+
+      - name: Publish Release and prune old ones
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="weekly-$(date +%Y%m%d-%H%M)"
+          gh release create "$TAG" out/* \
+            --title "ImmortalWrt 25.12.2 weekly $(date +%Y-%m-%d)" \
+            --notes "自动编译：ImmortalWrt v25.12.2 (r38135) + PassWall ${{ env.PW_VER }} + SmartDNS master + Vantage 1.4.1。仅发布 img.gz 与 7 个 apk；本地用 qemu-img 将 img.gz 转为 monolithicFlat vmdk。"
+          gh release list --limit 100 --json tagName,createdAt \
+            | python3 -c "import sys,json; rels=sorted(json.load(sys.stdin), key=lambda x:x['createdAt'], reverse=True); [print(r['tagName']) for r in rels[4:]]" \
+            | while read -r old; do [ -n "$old" ] && gh release delete "$old" --yes || true; done
