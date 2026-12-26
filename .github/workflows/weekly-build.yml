@@ -76,6 +76,9 @@ jobs:
           chmod 644 files/etc/uhttpd.crt
           chmod 600 files/etc/uhttpd.key
           cp "$GITHUB_WORKSPACE/.config" .config
+          # Xray-core 26.12.22 要求 Go >= 1.27（ImmortalWrt 25.12 默认 1.26）
+          sed -i 's/^GO_DEFAULT_VERSION:=.*/GO_DEFAULT_VERSION:=1.27/' feeds/packages/lang/golang/golang-values.mk
+          grep '^GO_DEFAULT_VERSION' feeds/packages/lang/golang/golang-values.mk
           make defconfig
           # PassWall HomeProxy start() 幂等补丁 + 按日期递增版本号
           cd feeds/passwall
