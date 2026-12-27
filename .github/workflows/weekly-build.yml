@@ -122,12 +122,14 @@ jobs:
           done
           cp build/bin/targets/x86/64/immortalwrt-x86-64-generic-squashfs-combined-efi.img.gz out/
           cp build/bin/targets/x86/64/immortalwrt-x86-64-generic.manifest out-debug/
-          cp build/bin/targets/x86/64/immortalwrt-x86-64-generic.config out-debug/
-          cp build/bin/targets/x86/64/version.buildinfo out-debug/ || true
+          cp build/bin/targets/x86/64/config.buildinfo out-debug/ 2>/dev/null || true
+          cp build/bin/targets/x86/64/version.buildinfo out-debug/ 2>/dev/null || true
           cp build/bin/packages/x86_64/passwall/*${{ env.PW_VER }}*.apk out/
-          I18N_APK=$(find build/bin/packages -name 'luci-i18n-passwall-zh-cn-*.apk' | head -1)
-          [ -n "$I18N_APK" ] || { echo 'luci-i18n-passwall-zh-cn apk not found'; exit 1; }
-          cp "$I18N_APK" out/
+          if ! ls out/luci-i18n-passwall-zh-cn-*.apk >/dev/null 2>&1; then
+            I18N_APK=$(find build/bin/packages -name 'luci-i18n-passwall-zh-cn-*.apk' | head -1)
+            [ -n "$I18N_APK" ] || { echo 'luci-i18n-passwall-zh-cn apk not found'; exit 1; }
+            cp "$I18N_APK" out/
+          fi
           cp sd-out/*.apk out/
           APK_COUNT=$(ls -1 out/*.apk | wc -l)
           [ "$APK_COUNT" -eq 7 ] || { echo "Expected 7 apks, got $APK_COUNT"; exit 1; }
