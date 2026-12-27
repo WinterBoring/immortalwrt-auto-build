@@ -115,20 +115,25 @@ jobs:
 
       - name: Collect artifacts
         run: |
-          mkdir -p out
+          mkdir -p out out-debug
           BASE=https://anothadev.github.io/luci-theme-vantage/25.12
           for f in luci-theme-vantage-1.4.1-r1.apk luci-app-vantage-1.4.1-r1.apk luci-i18n-vantage-zh-cn-1.4.1-r1.apk luci-i18n-vantage-theme-zh-cn-1.4.1-r1.apk; do
             curl -fsSL "$BASE/$f" -o "out/$f"
           done
           cp build/bin/targets/x86/64/immortalwrt-x86-64-generic-squashfs-combined-efi.img.gz out/
-          cp build/bin/targets/x86/64/immortalwrt-x86-64-generic.manifest out/
-          cp build/bin/targets/x86/64/immortalwrt-x86-64-generic.config out/
-          cp build/bin/targets/x86/64/version.buildinfo out/ || true
+          cp build/bin/targets/x86/64/immortalwrt-x86-64-generic.manifest out-debug/
+          cp build/bin/targets/x86/64/immortalwrt-x86-64-generic.config out-debug/
+          cp build/bin/targets/x86/64/version.buildinfo out-debug/ || true
           cp build/bin/packages/x86_64/passwall/*${{ env.PW_VER }}*.apk out/
+          I18N_APK=$(find build/bin/packages -name 'luci-i18n-passwall-zh-cn-*.apk' | head -1)
+          [ -n "$I18N_APK" ] || { echo 'luci-i18n-passwall-zh-cn apk not found'; exit 1; }
+          cp "$I18N_APK" out/
           cp sd-out/*.apk out/
-          (cd out && sha256sum * > sha256sums.txt)
+          APK_COUNT=$(ls -1 out/*.apk | wc -l)
+          [ "$APK_COUNT" -eq 7 ] || { echo "Expected 7 apks, got $APK_COUNT"; exit 1; }
+          (cd out && sha256sum * > ../out-debug/sha256sums.txt)
           ls -lh out/
-          cat out/sha256sums.txt
+          cat out-debug/sha256sums.txt
 
       - name: Publish Release and prune old ones
         env:
