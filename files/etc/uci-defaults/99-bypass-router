@@ -29,6 +29,7 @@ set dhcp.lan.dynamicdhcp='0'
 set network.lan.delegate='0'
 delete network.lan.ip6assign
 set dhcp.lan.ra='disabled'
+set dhcp.lan.ra_dns='0'
 set dhcp.lan.dhcpv6='disabled'
 set dhcp.lan.ndp='disabled'
 set firewall.@defaults[0].input='ACCEPT'
