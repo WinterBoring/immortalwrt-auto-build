@@ -83,7 +83,8 @@ jobs:
           # PassWall HomeProxy start() 幂等补丁 + 按日期递增版本号
           cd feeds/passwall
           patch -p1 < "$GITHUB_WORKSPACE/passwall-idempotent-start.patch"
-          PW_BASE=$(grep '^PKG_VERSION:=' luci-app-passwall/Makefile | cut -d:= -f2)
+          PW_BASE=$(grep '^PKG_VERSION:=' luci-app-passwall/Makefile | cut -d= -f2 | tr -d ' ')
+          [ -n "$PW_BASE" ] || { echo 'PKG_VERSION not found'; exit 1; }
           PW_VER="${PW_BASE}.$(date +%Y%m%d)"
           sed -i "s/^PKG_VERSION:=.*/PKG_VERSION:=$PW_VER/" luci-app-passwall/Makefile
           grep -E '^PKG_VERSION' luci-app-passwall/Makefile
