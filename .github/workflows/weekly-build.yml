@@ -3,7 +3,6 @@ name: Weekly ImmortalWrt Build
 on:
   schedule:
     - cron: '17 20 * * 0'   # 北京时间周一 04:17（长期每周）
-    - cron: '17 22 * * 6'   # 北京时间周日 06:17（明早自动跑一次，成功后移除此条）
   workflow_dispatch:
 
 permissions:
