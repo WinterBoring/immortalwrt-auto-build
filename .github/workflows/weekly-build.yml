@@ -56,7 +56,19 @@ jobs:
 
       - name: Clone ImmortalWrt v25.12.2 and feeds
         run: |
+          # 缓存恢复会先在工作区解出 build/dl、build/tmp/go-build（无 .git），
+          # 直接 git clone 到 build 会报 destination path 'build' already exists；
+          # 先暂存缓存内容、清空 build、clone 后再放回。
+          if [ -d build ] && [ ! -d build/.git ]; then
+            mkdir -p /tmp/iwrt-cache
+            if [ -d build/dl ]; then mv build/dl /tmp/iwrt-cache/dl; fi
+            if [ -d build/tmp ]; then mv build/tmp /tmp/iwrt-cache/tmp; fi
+            rm -rf build
+          fi
           git clone --depth 1 --branch v25.12.2 https://github.com/immortalwrt/immortalwrt.git build
+          mkdir -p build/tmp
+          if [ -d /tmp/iwrt-cache/dl ]; then mv /tmp/iwrt-cache/dl build/dl; fi
+          if [ -d /tmp/iwrt-cache/tmp/go-build ]; then mv /tmp/iwrt-cache/tmp/go-build build/tmp/go-build; fi
           cp feeds.conf build/feeds.conf
           cd build
           ./scripts/feeds update -a
