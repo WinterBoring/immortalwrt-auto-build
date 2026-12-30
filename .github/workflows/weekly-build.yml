@@ -54,7 +54,7 @@ jobs:
             iwrt-cache-${{ runner.os }}-${{ hashFiles('.config','feeds.conf') }}-
             iwrt-cache-${{ runner.os }}-
 
-      - name: Clone ImmortalWrt v25.12.2 and feeds
+      - name: Clone ImmortalWrt v25.12.3 and feeds
         run: |
           # 缓存恢复会先在工作区解出 build/dl、build/tmp/go-build（无 .git），
           # 直接 git clone 到 build 会报 destination path 'build' already exists；
@@ -65,7 +65,7 @@ jobs:
             if [ -d build/tmp ]; then mv build/tmp /tmp/iwrt-cache/tmp; fi
             rm -rf build
           fi
-          git clone --depth 1 --branch v25.12.2 https://github.com/immortalwrt/immortalwrt.git build
+          git clone --depth 1 --branch v25.12.3 https://github.com/immortalwrt/immortalwrt.git build
           mkdir -p build/tmp
           if [ -d /tmp/iwrt-cache/dl ]; then mv /tmp/iwrt-cache/dl build/dl; fi
           if [ -d /tmp/iwrt-cache/tmp/go-build ]; then mv /tmp/iwrt-cache/tmp/go-build build/tmp/go-build; fi
@@ -155,8 +155,8 @@ jobs:
         run: |
           TAG="weekly-$(date +%Y%m%d-%H%M)"
           gh release create "$TAG" out/* \
-            --title "ImmortalWrt 25.12.2 weekly $(date +%Y-%m-%d)" \
-            --notes "自动编译：ImmortalWrt v25.12.2 (r38135) + PassWall ${{ env.PW_VER }} + SmartDNS master + Vantage 1.5.1。仅发布 img.gz 与 7 个 apk；本地用 qemu-img 将 img.gz 转为 monolithicFlat vmdk。"
+            --title "ImmortalWrt 25.12.3 weekly $(date +%Y-%m-%d)" \
+            --notes "自动编译：ImmortalWrt v25.12.3 (r38521) + PassWall ${{ env.PW_VER }} + SmartDNS master + Vantage 1.5.1。仅发布 img.gz 与 7 个 apk；本地用 qemu-img 将 img.gz 转为 monolithicFlat vmdk。"
           gh release list --limit 100 --json tagName,createdAt \
             | python3 -c "import sys,json; rels=sorted(json.load(sys.stdin), key=lambda x:x['createdAt'], reverse=True); [print(r['tagName']) for r in rels[4:]]" \
             | while read -r old; do [ -n "$old" ] && gh release delete "$old" --yes || true; done
