@@ -94,6 +94,9 @@ jobs:
           # PassWall 上游 9e20a2e 已修复 start() 重复进程问题（issue #4547），无需本地幂等补丁
           # 按日期递增版本号，避免与本地 26.12.26-rN 混淆
           cd feeds/passwall
+          # 本地补丁：SmartDNS 分流 proxy 组 TTL 下限改为 1（保留 FakeDNS TTL=1 / 真实模式 TTL=30，见手册 7.45）
+          patch -p1 < "$GITHUB_WORKSPACE/passwall-smartdns-ttl.patch"
+          [ "$(grep -c -- '-rr-ttl-min 1' luci-app-passwall/root/usr/share/passwall/helper_smartdns_add.lua)" = "5" ] || { echo 'smartdns ttl patch check failed'; exit 1; }
           PW_BASE=$(grep '^PKG_VERSION:=' luci-app-passwall/Makefile | cut -d= -f2 | tr -d ' ')
           [ -n "$PW_BASE" ] || { echo 'PKG_VERSION not found'; exit 1; }
           PW_VER="${PW_BASE}.$(date +%Y%m%d)"
