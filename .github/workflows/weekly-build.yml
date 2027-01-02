@@ -129,7 +129,7 @@ jobs:
         run: |
           mkdir -p out out-debug
           BASE=https://anothadev.github.io/luci-theme-vantage/25.12
-          VANTAGE_VER=1.5.2-r1
+          VANTAGE_VER=1.5.3-r1
           for f in luci-theme-vantage-$VANTAGE_VER.apk luci-app-vantage-$VANTAGE_VER.apk luci-i18n-vantage-zh-cn-$VANTAGE_VER.apk luci-i18n-vantage-theme-zh-cn-$VANTAGE_VER.apk; do
             curl -fsSL "$BASE/$f" -o "out/$f"
           done
@@ -157,7 +157,7 @@ jobs:
           TAG="weekly-$(date +%Y%m%d-%H%M)"
           gh release create "$TAG" out/* \
             --title "ImmortalWrt 25.12.3 weekly $(date +%Y-%m-%d)" \
-            --notes "自动编译：ImmortalWrt v25.12.3 (r38521) + PassWall ${{ env.PW_VER }} + SmartDNS master + Vantage 1.5.2。仅发布 img.gz 与 7 个 apk；本地用 qemu-img 将 img.gz 转为 monolithicFlat vmdk。"
+            --notes "自动编译：ImmortalWrt v25.12.3 (r38521) + PassWall ${{ env.PW_VER }} + SmartDNS master + Vantage 1.5.3。仅发布 img.gz 与 7 个 apk；本地用 qemu-img 将 img.gz 转为 monolithicFlat vmdk。"
           gh release list --limit 100 --json tagName,createdAt \
             | python3 -c "import sys,json; rels=sorted(json.load(sys.stdin), key=lambda x:x['createdAt'], reverse=True); [print(r['tagName']) for r in rels[4:]]" \
             | while read -r old; do [ -n "$old" ] && gh release delete "$old" --yes || true; done
